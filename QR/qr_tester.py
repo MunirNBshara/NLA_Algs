@@ -3,7 +3,7 @@ import torch
 from qr import qr
 
 eps = torch.finfo(torch.float64).eps
-print("relative to 1 machine precision ", torch.finfo(torch.float64).eps)
+print("relative to 1 machine precision ", eps)
 n = 100 
 A = torch.rand((n,n), dtype=torch.float64)
 Q_test, R_test = qr(A.clone(), "Classical-Gram-Schmidt")
