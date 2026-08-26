@@ -7,7 +7,7 @@ Inputs:
     A: torch.Tensor - Matrix to be decomposed
     type: str("Naive") - algorithm for decomposition 
 Returns: 
-    [L, U]: list[torch.Tensor] - Decomposed Matrix
+    [P, A, Q]: list[torch.Tensor] - Decomposed Matrix
 
 Accepted type:
    "Naive", "Row-Pivoting", "Full-Pivoting", "Rook-Pivoting"
