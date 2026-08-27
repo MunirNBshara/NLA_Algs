@@ -58,6 +58,7 @@ def cholesky_SPD(A: torch.Tensor) -> list[torch.Tensor]:
 Performs Cholesky Decomposition on givn Symmetric PSD input matrix A without pivot
 Inputs:
     A: torch.Tensor - Matrix to be decomposed
+    atol: torch.Tensor - Threshold for numeric 0.0
 Returns:
     [A]: list[torch.Tensor] - Cholesky inplace transformation on upper-triangular 
 
@@ -87,6 +88,7 @@ def cholesky_PSD_no_pivoting(A: torch.Tensor,
 Performs Cholesky Decomposition on givn Symmetric PSD input matrix A with symmetric pivot
 Inputs:
     A: torch.Tensor - Matrix to be decomposed
+    atol: torch.Tensor - Threshold for numeric 0.0
 Returns:
     [P, A]: list[torch.Tensor] - P is permutation, Cholesky inplace transformation on upper-triangular
 
