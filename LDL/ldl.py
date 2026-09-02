@@ -18,8 +18,10 @@ Accepted type:
 def ldl(A: torch.Tensor, 
         type: str = "Pivoting",
         fudge_factor: float = fudge_factor_default) -> list[torch.Tensor]:
-    
-    P = torch.eye(A.shape[0],dtype=A.dtype)
+
+    m, n = A.shape[-2:]
+    batch_size = A.shape[:-2]
+    P = torch.eye(A.shape[-1],dtype=A.dtype).expand(*batch_size, m, m) 
     if type == "Pivoting":
         P,D,Lt = ldl_pivoting(A, fudge_factor) 
     else:
@@ -28,6 +30,7 @@ def ldl(A: torch.Tensor,
 
 
 '''
+Non-batched
 Performs LDL Decomposition on given input matrix A
 Inputs:
     A: torch.Tensor - Matrix to be decomposed
@@ -49,12 +52,13 @@ Algorithm:
 def ldl_pivoting(A: torch.Tensor,
                  fudge_factor: float = fudge_factor_default) -> list[torch.Tensor]:
     
-    num_rows, num_cols = A.shape
-    p = torch.arange(0,num_cols,dtype=torch.int32)
-    D = torch.eye(num_cols, dtype=torch.float64)
+    m, n = A.shape[-2:]
+    batch_size = A.shape[:-2]
+    p = torch.arange(0,n,dtype=torch.int32)
+    D = torch.eye(n, dtype=torch.float64)
 
     idx = 0
-    while idx < num_cols:
+    while idx < n:
         past_pivot_idx = -1
         curr_pivot_idx = idx
         curr_pivot_val = A[curr_pivot_idx,curr_pivot_idx]
@@ -99,9 +103,9 @@ def ldl_pivoting(A: torch.Tensor,
             D[idx,idx] = A[idx,idx].clone()
             old = A[idx,idx+1:].clone()
             A[idx,idx:] /= D[idx,idx]
-            if(idx<num_cols-1):
+            if(idx<n-1):
                 A[idx+1:,idx+1:] -= torch.einsum("i,j->ij", old, A[idx,idx+1:])
             idx+=1
 
-    P = torch.eye(num_cols, dtype=torch.float64)[p]
+    P = torch.eye(n, dtype=torch.float64)[p]
     return [P,D,A]

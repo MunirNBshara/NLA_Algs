@@ -14,8 +14,9 @@ Accepted type:
 '''
 def lu(A: torch.Tensor, 
        type: str = "Rook-Pivoting") -> list[torch.Tensor]:
-    
-    P,Q = torch.eye(A.shape[0],dtype=A.dtype), torch.eye(A.shape[0],dtype=A.dtype)
+    leading_axis = list(A.shape[:-2])
+    P = torch.eye(A.shape[-2],dtype=A.dtype).expand(*leading_axis,-1,-1)
+    Q = torch.eye(A.shape[-1],dtype=A.dtype).expand(*leading_axis,-1,-1)
     if type == "Naive":
         [A] = lu_naive(A) 
     elif type == "Row-Pivoting":
@@ -44,12 +45,12 @@ def lu_naive(A: torch.Tensor) -> list[torch.Tensor]:
 
     print("LU decomposition using Naive i.e. lacking pivots")
 
-    num_rows, num_cols = A.shape
+    m, n = A.shape[-2:]
 
-    for idx in range(num_cols-1):
-        pivot = A[idx,idx]
-        A[idx+1:,idx] /= pivot 
-        A[idx+1:,idx+1:] -= torch.einsum("i,j->ij",A[idx+1:,idx],A[idx,idx+1:])
+    for idx in range(n-1):
+        pivot = A[..., idx, idx]
+        A[..., idx+1:, idx] /= pivot 
+        A[..., idx+1:, idx+1:] -= torch.einsum("...i,...j->...ij",A[..., idx+1:, idx],A[..., idx, idx+1:])
     return [A]
 
 '''
@@ -69,19 +70,20 @@ Algorithm:
 '''
 def lu_row_pivoting(A: torch.Tensor) -> list[torch.Tensor]:
 
-    num_rows, num_cols = A.shape
-    p_list = torch.arange(0,num_cols,dtype=torch.int32)
+    m, n = A.shape[-2:]
+    batch_size = A.shape[:-2]
+    p_list = torch.arange(0, m, dtype=torch.int32).expand(*batch_size, m)
 
-    for idx in range(num_cols-1):
-        pivot_idx = (idx + torch.argmax(torch.abs(A[idx:,idx]))).item()
-        A[[idx,pivot_idx],:] = A[[pivot_idx,idx],:]
-        p_list[[idx,pivot_idx]] = p_list[[pivot_idx,idx]]
+    for idx in range(m-1):
+        pivot_idx = (idx + torch.argmax(torch.abs(A[..., idx:, idx]),dim=-1)).item()
+        A[..., [idx, pivot_idx],:] = A[..., [pivot_idx, idx],:]
+        p_list[..., [idx, pivot_idx]] = p_list[..., [pivot_idx, idx]]
 
-        pivot = A[idx,idx]
-        A[idx+1:,idx] /= pivot
-        A[idx+1:,idx+1:] -= torch.einsum("i,j->ij",A[idx+1:,idx],A[idx,idx+1:])
+        pivot = A[..., idx,idx]
+        A[..., idx+1:, idx] /= pivot
+        A[..., idx+1:, idx+1:] -= torch.einsum("...i,...j->...ij",A[..., idx+1:, idx],A[..., idx, idx+1:])
 
-    P = torch.eye(len(p_list), dtype=A.dtype)[p_list]
+    P = torch.eye(m, dtype=A.dtype).expand(*batch_size,m,m)[p_list]
 
     return [P,A]
 '''
@@ -100,34 +102,39 @@ Algorithm:
         update principal submatrix by removing outer products
 '''
 def lu_full_pivoting(A: torch.Tensor) -> list[torch.Tensor]:
-    num_rows, num_cols = A.shape
+    m, n = A.shape[-2:]
+    leading_axis = A.shape[:-2]
 
-    p_list = torch.arange(0,num_rows,dtype=torch.int32)
-    q_list = torch.arange(0,num_cols,dtype=torch.int32)
-    for idx in range(num_cols-1):
-        flattened_pivot_idx = torch.argmax(torch.abs(A[idx:,idx:]))
+    p_list = torch.arange(0,m,dtype=torch.int32).expand(*leading_axis, -1)
+    q_list = torch.arange(0,n,dtype=torch.int32).expand(*leading_axis, -1)
+    for idx in range(m-1):
+        flattened_pivot_idx = torch.argmax(
+                torch.flatten(
+                    torch.abs(A[..., idx:, idx:])
+                    , start_dim = -2, end_dim = -1
+                    ), dim=-1)
 
-        row_idx, col_idx = torch.unravel_index(flattened_pivot_idx, A[idx:,idx:].shape)
+        row_idx, col_idx = torch.unravel_index(flattened_pivot_idx, A[..., idx:, idx:].shape)
         row_idx = row_idx.item() 
         col_idx = col_idx.item()
         col_idx+=idx
         row_idx+=idx
         
-        p_list[[idx,row_idx]] = p_list[[row_idx,idx]]
-        q_list[[idx,col_idx]] = q_list[[col_idx,idx]]
-        A[[idx,row_idx],:] = A[[row_idx,idx],:]
-        A[:,[idx,col_idx]] = A[:,[col_idx,idx]]
+        p_list[..., [idx,row_idx]] = p_list[..., [row_idx,idx]]
+        q_list[..., [idx,col_idx]] = q_list[..., [col_idx,idx]]
+        A[..., [idx,row_idx],:] = A[..., [row_idx,idx],:]
+        A[..., :,[idx,col_idx]] = A[..., :,[col_idx,idx]]
 
-        pivot = A[idx,idx]
-        A[idx+1:,idx]/=pivot
+        pivot = A[..., idx,idx]
+        A[..., idx+1:, idx]/=pivot
         
-        A[idx+1:,idx+1:] -= torch.einsum("i,j->ij",A[idx+1:,idx],A[idx,idx+1:])
+        A[..., idx+1:, idx+1:] -= torch.einsum("...i,...j->...ij",A[..., idx+1:, idx],A[..., idx, idx+1:])
 
-    P = torch.eye(num_rows, dtype=A.dtype)[p_list]
-    Q = torch.eye(num_cols, dtype=A.dtype)[q_list]
+    P = torch.eye(m, dtype=A.dtype).expand(*leading_axis,m,m)[p_list]
+    Q = torch.eye(n, dtype=A.dtype).expand(*leading_axis,n,n)[q_list]
     return [P,A,Q]
 '''
-Performs LU Decomposition with rook pivoting. 
+Non-batched Performs LU Decomposition with rook pivoting. 
 Inputs:
     A: torch.Tensor - Matrix to be decomposed
 Returns:
@@ -154,17 +161,15 @@ Compute bound algorithm: IMPLEMENTED
         update swaps 
 '''
 def lu_rook_pivoting(A: torch.Tensor) -> list[torch.Tensor]:
-    num_rows, num_cols = A.shape
-    P = torch.eye(num_cols, dtype=A.dtype)
-    Q = torch.eye(num_cols, dtype=A.dtype)
+    m, n = A.shape[-2:]
 
-    p_list = torch.arange(num_rows, dtype=torch.int32)
-    q_list = torch.arange(num_cols, dtype=torch.int32)
+    p_list = torch.arange(m, dtype=torch.int32)
+    q_list = torch.arange(n, dtype=torch.int32)
 
-    p_cache = torch.zeros(num_rows, dtype=torch.int32)
-    q_cache = torch.zeros(num_rows, dtype=torch.int32)
+    p_cache = torch.zeros(m, dtype=torch.int32)
+    q_cache = torch.zeros(n, dtype=torch.int32)
 
-    for idx in range(num_cols):
+    for idx in range(n):
         row=idx
         col=idx
         row_prev=-1
@@ -206,9 +211,9 @@ def lu_rook_pivoting(A: torch.Tensor) -> list[torch.Tensor]:
         A[:,[idx,col]] = A[:,[col,idx]]
 
         pivot = A[idx,idx]
-        if(idx<num_cols-1):
+        if(idx<m-1):
             A[idx+1:,idx]/=pivot
 
-    P = torch.eye(num_rows, dtype=A.dtype)[p_list]
-    Q = torch.eye(num_cols, dtype=A.dtype)[q_list]
+    P = torch.eye(m, dtype=A.dtype)[p_list]
+    Q = torch.eye(n, dtype=A.dtype)[q_list]
     return [P,A,Q]

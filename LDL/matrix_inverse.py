@@ -3,11 +3,11 @@ import torch
 
 def matrix_inverse(A: torch.Tensor) -> torch.Tensor:
 
-    num_rows, num_cols = A.shape
-    assert num_rows==num_cols, "This function is for square matrices, try left/right inverse functions(NOT IMPLEMENTED YET)"
+    m, n = A.shape[-2:]
+    assert m==n, "This function is for square matrices, try left/right inverse functions(NOT IMPLEMENTED YET)"
 
     Ainv = torch.zeros_like(A)
-    if num_rows==2: # [[a,b],[c,d]] -> [[d,-b],[-c,a]] / det(A)
+    if m==2: # [[a,b],[c,d]] -> [[d,-b],[-c,a]] / det(A)
        a,b,c,d = A[0,0],A[0,1],A[1,0],A[1,1]
 
        det = a*d - b*c

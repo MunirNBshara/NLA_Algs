@@ -17,8 +17,9 @@ Accepted type:
 '''
 def cholesky(A: torch.Tensor, 
        type: str = "SPD") -> list[torch.Tensor]:
-    
-    P = torch.eye(A.shape[0],dtype=A.dtype)
+    batch_size = A.shape[:-2] 
+    m, n = A.shape[-2:] 
+    P = torch.eye(m,dtype=A.dtype).expand(*batch_size,m,m)
     if type == "SPD":
         [L] = cholesky_SPD(A) 
     elif type == "PSD-No-Pivoting":
@@ -45,12 +46,12 @@ Algorithm:
 def cholesky_SPD(A: torch.Tensor) -> list[torch.Tensor]:
     print("Cholesky decomposition on SPD matrix")
 
-    num_row, num_cols = A.shape
+    m, n = A.shape
 
-    for idx in range(num_cols):
-        A[idx,idx:] = A[idx,idx:] / torch.sqrt(A[idx,idx])
-        if idx<(num_cols-1):
-            A[idx+1:,idx+1:] -= torch.einsum("i,j->ij",A[idx,idx+1:], A[idx,idx+1:])
+    for idx in range(m):
+        A[..., idx,idx:] = A[..., idx,idx:] / torch.sqrt(A[..., idx,idx])
+        if idx<(m-1):
+            A[..., idx+1:, idx+1:] -= torch.einsum("...i,...j->...ij",A[..., idx,idx+1:], A[..., idx,idx+1:])
 
     return [A]
 
@@ -72,19 +73,20 @@ def cholesky_PSD_no_pivoting(A: torch.Tensor,
                           
     print("Cholesky decomposition on Symmetric PSD matrix without pivoting")
 
-    num_row, num_cols = A.shape
+    m, n = A.shape
     
     idx = 0
     atol_float = atol.item()
-    while idx<num_cols and abs(A[idx,idx])>atol_float:
-        A[idx,idx:] = A[idx,idx:] / torch.sqrt(A[idx,idx])
-        if idx<(num_cols-1):
-            A[idx+1:,idx+1:] -= torch.einsum("i,j->ij",A[idx,idx+1:], A[idx,idx+1:])
+    while idx<m and abs(A[idx,idx])>atol_float:
+        A[..., idx,idx:] = A[...,idx,idx:] / torch.sqrt(A[..., idx,idx])
+        if idx<(m-1):
+            A[..., idx+1:,idx+1:] -= torch.einsum("...i,...j->...ij",A[...,idx,idx+1:], A[..., idx,idx+1:])
         idx+=1
         
     return [A]
 
 '''
+Non-batched
 Performs Cholesky Decomposition on givn Symmetric PSD input matrix A with symmetric pivot
 Inputs:
     A: torch.Tensor - Matrix to be decomposed
@@ -101,11 +103,11 @@ def cholesky_PSD_pivoting(A: torch.Tensor,
                           atol: torch.Tensor = torch.tensor(1e-9,dtype=torch.float64)) -> list[torch.Tensor]:
     print("Cholesky decomposition on Symmetric PSD matrix with diagonal pivoting")
 
-    num_row, num_cols = A.shape
+    m, n = A.shape[:-2]
     atol_float = atol.item()
-    p = torch.arange(0, num_row, dtype=torch.int32) 
+    p = torch.arange(0, m, dtype=torch.int32) 
     diags = torch.diagonal(A).clone()
-    for idx in range(num_cols):
+    for idx in range(m):
         swap_idx = idx + torch.argmax(abs(diags[idx:])).item()
         A[[idx,swap_idx],:] = A[[swap_idx,idx],:]
         A[:,[idx,swap_idx]] = A[:,[swap_idx,idx]]
@@ -114,9 +116,9 @@ def cholesky_PSD_pivoting(A: torch.Tensor,
         if abs(A[idx,idx]) < atol_float:
             break
         A[idx,idx:] = A[idx,idx:].clone() / torch.sqrt(diags[idx])
-        if idx<(num_cols-1):
+        if idx<(m-1):
             A[idx+1:,idx+1:] -= torch.einsum("i,j->ij",A[idx,idx+1:], A[idx,idx+1:])
             diags[idx+1:] -= torch.einsum("i,i->i", A[idx,idx+1:], A[idx,idx+1:])
     
-    P = torch.eye(num_cols, dtype=torch.float64)[p]
+    P = torch.eye(m, dtype=torch.float64)[p]
     return [P, A]
